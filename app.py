@@ -1,114 +1,214 @@
-from flask import Flask, render_template, request, redirect, url_for, flash
-from flask_sqlalchemy import SQLAlchemy
-from flask_login import LoginManager, UserMixin, login_user, login_required, logout_user, current_user
-from werkzeug.security import generate_password_hash, check_password_hash
-from datetime import datetime
+from __future__ import annotations
+
 import os
+from datetime import datetime
+
+from flask import Flask, flash, redirect, render_template, request, session, url_for
+from flask_sqlalchemy import SQLAlchemy
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = os.urandom(24)
-app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///website.db'
+app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "shop-outfit-secret")
+app.config["SQLALCHEMY_DATABASE_URI"] = os.getenv(
+    "DATABASE_URL", "sqlite:///shop_outfit.db"
+)
+app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+
 db = SQLAlchemy(app)
-login_manager = LoginManager()
-login_manager.init_app(app)
-login_manager.login_view = 'login'
 
-# Database Models
-class User(UserMixin, db.Model):
+
+class Product(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    username = db.Column(db.String(80), unique=True, nullable=False)
-    email = db.Column(db.String(120), unique=True, nullable=False)
-    password_hash = db.Column(db.String(128))
-    posts = db.relationship('Post', backref='author', lazy=True)
+    name = db.Column(db.String(120), nullable=False)
+    category = db.Column(db.String(80), nullable=False, index=True)
+    price = db.Column(db.Float, nullable=False)
+    image = db.Column(db.String(500), nullable=False)
+    description = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 
-    def set_password(self, password):
-        self.password_hash = generate_password_hash(password)
 
-    def check_password(self, password):
-        return check_password_hash(self.password_hash, password)
-
-class Post(db.Model):
+class ContactMessage(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    title = db.Column(db.String(100), nullable=False)
-    content = db.Column(db.Text, nullable=False)
-    date_posted = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    name = db.Column(db.String(120), nullable=False)
+    email = db.Column(db.String(200), nullable=False)
+    message = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 
-@login_manager.user_loader
-def load_user(user_id):
-    return User.query.get(int(user_id))
 
-# Routes
-@app.route('/')
+DEFAULT_PRODUCTS = [
+    {
+        "name": "Urban Essential Hoodie",
+        "category": "Hoodies",
+        "price": 49.99,
+        "image": "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=800&q=80",
+        "description": "Soft fleece hoodie with a modern oversized fit.",
+    },
+    {
+        "name": "Classic Denim Jacket",
+        "category": "Jackets",
+        "price": 74.99,
+        "image": "https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=800&q=80",
+        "description": "All-season denim jacket made for effortless layering.",
+    },
+    {
+        "name": "Minimal Crew T-Shirt",
+        "category": "T-Shirts",
+        "price": 24.99,
+        "image": "https://images.unsplash.com/photo-1512436991641-6745cdb1723f?auto=format&fit=crop&w=800&q=80",
+        "description": "Breathable premium cotton tee in neutral colors.",
+    },
+    {
+        "name": "Tailored Smart Trousers",
+        "category": "Bottoms",
+        "price": 59.99,
+        "image": "https://images.unsplash.com/photo-1473966968600-fa801b869a1a?auto=format&fit=crop&w=800&q=80",
+        "description": "Sharp silhouette with stretch comfort for daily wear.",
+    },
+    {
+        "name": "Street Runner Sneakers",
+        "category": "Shoes",
+        "price": 89.99,
+        "image": "https://images.unsplash.com/photo-1460353581641-37baddab0fa2?auto=format&fit=crop&w=800&q=80",
+        "description": "Lightweight sneakers engineered for style and movement.",
+    },
+    {
+        "name": "Signature Crossbody Bag",
+        "category": "Accessories",
+        "price": 44.99,
+        "image": "https://images.unsplash.com/photo-1594223274512-ad4803739b7c?auto=format&fit=crop&w=800&q=80",
+        "description": "Compact vegan-leather bag for essentials on the go.",
+    },
+]
+
+
+def bootstrap_database() -> None:
+    db.create_all()
+
+    if Product.query.count() == 0:
+        db.session.bulk_insert_mappings(Product, DEFAULT_PRODUCTS)
+        db.session.commit()
+
+
+def get_cart_ids() -> list[int]:
+    return session.get("cart", [])
+
+
+def cart_count() -> int:
+    return len(get_cart_ids())
+
+
+@app.context_processor
+def inject_cart_count() -> dict[str, int]:
+    return {"cart_count": cart_count()}
+
+
+@app.route("/")
 def home():
-    posts = Post.query.order_by(Post.date_posted.desc()).all()
-    return render_template('home.html', posts=posts)
+    featured = Product.query.order_by(Product.created_at.desc()).limit(3).all()
+    categories = sorted({product.category for product in Product.query.all()})
+    return render_template("index.html", featured=featured, categories=categories)
 
-@app.route('/register', methods=['GET', 'POST'])
-def register():
-    if request.method == 'POST':
-        username = request.form.get('username')
-        email = request.form.get('email')
-        password = request.form.get('password')
-        
-        if User.query.filter_by(username=username).first():
-            flash('Username already exists!')
-            return redirect(url_for('register'))
-        
-        if User.query.filter_by(email=email).first():
-            flash('Email already registered!')
-            return redirect(url_for('register'))
-        
-        user = User(username=username, email=email)
-        user.set_password(password)
-        db.session.add(user)
+
+@app.route("/shop")
+def shop():
+    selected_category = request.args.get("category", "All")
+
+    product_query = Product.query.order_by(Product.created_at.desc())
+    if selected_category != "All":
+        product_query = product_query.filter_by(category=selected_category)
+
+    products = product_query.all()
+    categories = ["All"] + [
+        category[0] for category in db.session.query(Product.category).distinct().all()
+    ]
+    categories.sort(key=lambda x: (x != "All", x))
+
+    return render_template(
+        "shop.html",
+        products=products,
+        categories=categories,
+        selected_category=selected_category,
+    )
+
+
+@app.route("/product/<int:product_id>")
+def product_detail(product_id: int):
+    product = Product.query.get(product_id)
+    if product is None:
+        flash("Product not found.")
+        return render_template("404.html"), 404
+    return render_template("product.html", product=product)
+
+
+@app.route("/cart")
+def cart():
+    ids = get_cart_ids()
+    products = Product.query.filter(Product.id.in_(ids)).all() if ids else []
+    total = sum(product.price for product in products)
+    return render_template("cart.html", products=products, total=total)
+
+
+@app.route("/cart/add/<int:product_id>", methods=["POST"])
+def add_to_cart(product_id: int):
+    product = Product.query.get(product_id)
+    if product is None:
+        flash("Product not found.")
+        return redirect(url_for("shop"))
+
+    cart_ids = get_cart_ids()
+    if product_id not in cart_ids:
+        cart_ids.append(product_id)
+        session["cart"] = cart_ids
+        flash(f"{product.name} added to cart.")
+    else:
+        flash(f"{product.name} is already in your cart.")
+
+    return redirect(request.referrer or url_for("shop"))
+
+
+@app.route("/cart/remove/<int:product_id>", methods=["POST"])
+def remove_from_cart(product_id: int):
+    cart_ids = get_cart_ids()
+    if product_id in cart_ids:
+        cart_ids.remove(product_id)
+        session["cart"] = cart_ids
+        flash("Item removed from cart.")
+
+    return redirect(url_for("cart"))
+
+
+@app.route("/about")
+def about():
+    return render_template("about.html")
+
+
+@app.route("/contact", methods=["GET", "POST"])
+def contact():
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        email = request.form.get("email", "").strip()
+        message = request.form.get("message", "").strip()
+
+        if not name or not email or not message:
+            flash("Please complete all contact fields.")
+            return redirect(url_for("contact"))
+
+        db.session.add(ContactMessage(name=name, email=email, message=message))
         db.session.commit()
-        
-        flash('Registration successful! Please login.')
-        return redirect(url_for('login'))
-    
-    return render_template('register.html')
+        flash(f"Thanks {name}! We received your message and will reply soon.")
+        return redirect(url_for("contact"))
 
-@app.route('/login', methods=['GET', 'POST'])
-def login():
-    if request.method == 'POST':
-        username = request.form.get('username')
-        password = request.form.get('password')
-        user = User.query.filter_by(username=username).first()
-        
-        if user and user.check_password(password):
-            login_user(user)
-            return redirect(url_for('home'))
-        else:
-            flash('Invalid username or password!')
-    
-    return render_template('login.html')
+    return render_template("contact.html")
 
-@app.route('/logout')
-@login_required
-def logout():
-    logout_user()
-    return redirect(url_for('home'))
 
-@app.route('/post/new', methods=['GET', 'POST'])
-@login_required
-def new_post():
-    if request.method == 'POST':
-        title = request.form.get('title')
-        content = request.form.get('content')
-        post = Post(title=title, content=content, author=current_user)
-        db.session.add(post)
-        db.session.commit()
-        flash('Your post has been created!')
-        return redirect(url_for('home'))
-    return render_template('create_post.html')
+@app.route("/admin/messages")
+def admin_messages():
+    messages = ContactMessage.query.order_by(ContactMessage.created_at.desc()).all()
+    return render_template("messages.html", messages=messages)
 
-@app.route('/post/<int:post_id>')
-def post(post_id):
-    post = Post.query.get_or_404(post_id)
-    return render_template('post.html', post=post)
 
-if __name__ == '__main__':
-    with app.app_context():
-        db.create_all()
-    app.run(debug=True) 
+with app.app_context():
+    bootstrap_database()
+
+
+if __name__ == "__main__":
+    app.run(debug=True)

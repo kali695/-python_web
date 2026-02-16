@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% block title %}Shop Outfit | Modern Fashion{% endblock %}
+{% block content %}
+<section class="hero">
+    <div class="container hero-content">
+        <h1>Wear confidence.<br>Own your style.</h1>
+        <p>Discover curated streetwear and modern essentials built for your everyday look.</p>
+        <a href="{{ url_for('shop') }}" class="btn">Shop Now</a>
+    </div>
+</section>
+
+<section class="container section-gap">
+    <div class="section-heading">
+        <h2>Featured Drops</h2>
+        <a href="{{ url_for('shop') }}">View all products →</a>
+    </div>
+    <div class="card-grid">
+        {% for product in featured %}
+        <article class="product-card">
+            <img src="{{ product.image }}" alt="{{ product.name }}">
+            <div class="product-meta">
+                <p class="category">{{ product.category }}</p>
+                <h3>{{ product.name }}</h3>
+                <p class="price">${{ '%.2f'|format(product.price) }}</p>
+                <a href="{{ url_for('product_detail', product_id=product.id) }}">See details</a>
+                <form method="post" action="{{ url_for('add_to_cart', product_id=product.id) }}">
+                    <button type="submit" class="btn btn-small">Add to Cart</button>
+                </form>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+</section>
+
+<section class="container section-gap quick-categories">
+    <h2>Shop by Category</h2>
+    <div class="chips">
+        {% for category in categories %}
+        <a href="{{ url_for('shop', category=category) }}" class="chip">{{ category }}</a>
+        {% endfor %}
+    </div>
+</section>
+{% endblock %}
