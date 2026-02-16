@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}Admin Messages | Shop Outfit{% endblock %}
+{% block content %}
+<section class="container section-gap">
+    <h1>Contact Messages</h1>
+    <div class="card-grid section-gap-small">
+        {% for item in messages %}
+            <article class="product-card">
+                <div class="product-meta">
+                    <h3>{{ item.name }}</h3>
+                    <p><strong>Email:</strong> {{ item.email }}</p>
+                    <p>{{ item.message }}</p>
+                    <p class="category">{{ item.created_at.strftime('%Y-%m-%d %H:%M') }}</p>
+                </div>
+            </article>
+        {% else %}
+            <p>No messages yet.</p>
+        {% endfor %}
+    </div>
+</section>
+{% endblock %}

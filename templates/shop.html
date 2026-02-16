@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block title %}Shop Outfit | Collection{% endblock %}
+{% block content %}
+<section class="container section-gap">
+    <div class="section-heading">
+        <h1>Collection</h1>
+    </div>
+
+    <div class="chips">
+        {% for category in categories %}
+            <a href="{{ url_for('shop', category=category) }}" class="chip {% if selected_category == category %}chip-active{% endif %}">{{ category }}</a>
+        {% endfor %}
+    </div>
+
+    <div class="card-grid section-gap-small">
+        {% for product in products %}
+            <article class="product-card">
+                <img src="{{ product.image }}" alt="{{ product.name }}">
+                <div class="product-meta">
+                    <p class="category">{{ product.category }}</p>
+                    <h3>{{ product.name }}</h3>
+                    <p>{{ product.description }}</p>
+                    <p class="price">${{ '%.2f'|format(product.price) }}</p>
+                    <a href="{{ url_for('product_detail', product_id=product.id) }}">See details</a>
+                    <form method="post" action="{{ url_for('add_to_cart', product_id=product.id) }}">
+                        <button type="submit" class="btn btn-small">Add to Cart</button>
+                    </form>
+                </div>
+            </article>
+        {% else %}
+            <p>No products found for this category.</p>
+        {% endfor %}
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block title %}{{ product.name }} | Shop Outfit{% endblock %}
+{% block content %}
+<section class="container section-gap product-detail">
+    <img src="{{ product.image }}" alt="{{ product.name }}">
+    <div>
+        <p class="category">{{ product.category }}</p>
+        <h1>{{ product.name }}</h1>
+        <p>{{ product.description }}</p>
+        <p class="price">${{ '%.2f'|format(product.price) }}</p>
+        <form method="post" action="{{ url_for('add_to_cart', product_id=product.id) }}">
+            <button type="submit" class="btn">Add to Cart</button>
+        </form>
+        <a href="{{ url_for('shop') }}" class="btn">Back to shop</a>
+    </div>
+</section>
+{% endblock %}

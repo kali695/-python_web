@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block title %}Not Found | Shop Outfit{% endblock %}
+{% block content %}
+<section class="container section-gap prose">
+    <h1>Product Not Found</h1>
+    <p>Sorry, that item is unavailable. Browse the full collection for more outfit inspiration.</p>
+    <a href="{{ url_for('shop') }}" class="btn">Go to shop</a>
+</section>
+{% endblock %}
